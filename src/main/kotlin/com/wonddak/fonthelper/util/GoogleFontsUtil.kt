@@ -15,13 +15,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.util.zip.ZipInputStream
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 data class GoogleFontFamily(
     val family: String,
@@ -42,7 +42,7 @@ object GoogleFontsUtil {
     private val manifestCache = mutableMapOf<String, ManifestCacheEntry>()
     private val cacheLock = Any()
     private val downloadCacheRoot: File by lazy {
-        File(System.getProperty("java.io.tmpdir"), "fonthelper-google-fonts-cache").apply {
+        FontCachePaths.downloads.toFile().apply {
             mkdirs()
         }
     }
@@ -114,15 +114,14 @@ object GoogleFontsUtil {
         return downloadFromFileRefs(family = family, fileRefs = refs)
     }
 
-    suspend fun importFontsFromZip(zipFile: File): List<File> {
+    suspend fun importFontsFromZip(zipFile: File): List<File> = importFontsFromZip(zipFile, false)
+
+    suspend fun importFontsFromZip(zipFile: File, validateDownloadedFonts: Boolean): List<File> {
         return withContext(Dispatchers.IO) {
             if (!zipFile.exists() || !zipFile.isFile) {
                 throw IllegalArgumentException("ZIP file not found: ${zipFile.absolutePath}")
             }
-            extractFontsFromZip(
-                zipProvider = { ZipInputStream(FileInputStream(zipFile)) },
-                directoryHint = zipFile.nameWithoutExtension
-            )
+            extractFontsFromZip(zipFile, validateDownloadedFonts)
         }
     }
 
@@ -131,12 +130,6 @@ object GoogleFontsUtil {
         fileRefs: List<GoogleFontFileRef>
     ): Map<String, File> {
         return withContext(Dispatchers.IO) {
-            val targetDir = File(
-                downloadCacheRoot,
-                family.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            ).apply {
-                mkdirs()
-            }
             val downloadedByUrl = linkedMapOf<String, File>()
 
             fileRefs.forEach { ref ->
@@ -147,12 +140,17 @@ object GoogleFontsUtil {
                     .trimStart('/')
                     .replace("/", "__")
                 if (!fileName.isSupportedFontFile()) return@forEach
+                val targetDir = File(downloadCacheRoot, cacheKey(family + "\n" + url)).apply { mkdirs() }
                 val outFile = File(targetDir, fileName)
                 if (!outFile.exists() || outFile.length() == 0L) {
                     log.info("Downloading Google Fonts file: $url")
                     val bytes = requestBytes(url)
-                    FileOutputStream(outFile).use { output ->
-                        output.write(bytes)
+                    val temporary = Files.createTempFile(targetDir.toPath(), "font-", ".tmp")
+                    try {
+                        Files.write(temporary, bytes)
+                        Files.move(temporary, outFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    } finally {
+                        Files.deleteIfExists(temporary)
                     }
                 } else {
                     log.info("Using cached Google Fonts file: ${outFile.absolutePath} (source: $url)")
@@ -173,6 +171,8 @@ object GoogleFontsUtil {
             if (downloadCacheRoot.exists()) {
                 deleted = deleteRecursivelyCount(downloadCacheRoot)
             }
+            val legacy = FontCachePaths.legacyDownloads.toFile()
+            if (legacy.exists()) deleted += deleteRecursivelyCount(legacy)
             downloadCacheRoot.mkdirs()
             synchronized(cacheLock) {
                 manifestCache.clear()
@@ -182,45 +182,52 @@ object GoogleFontsUtil {
     }
 
     fun isManagedDownloadedFile(path: String): Boolean {
-        val normalized = path.replace('\\', '/')
-        return normalized.contains("/fonthelper-google-fonts-cache/")
+        val candidate = File(path).canonicalFile.toPath()
+        return candidate.startsWith(downloadCacheRoot.canonicalFile.toPath()) ||
+            candidate.startsWith(FontCachePaths.legacyDownloads.toFile().canonicalFile.toPath())
     }
 
-    private fun extractFontsFromZip(
-        zipProvider: () -> ZipInputStream,
-        directoryHint: String
-    ): List<File> {
-        val tempRoot = Files.createTempDirectory("fonthelper-google-fonts").toFile()
-        val targetDir = File(tempRoot, directoryHint.replace(Regex("[^a-zA-Z0-9._-]"), "_")).apply {
-            mkdirs()
-        }
+    internal fun cacheKey(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-        zipProvider().use { zipInput ->
-            var entry = zipInput.nextEntry
-            while (entry != null) {
-                if (!entry.isDirectory) {
+    private fun extractFontsFromZip(zipFile: File, validateDownloadedFonts: Boolean): List<File> {
+        val tempRoot = FontCachePaths.newDownloadDirectory("zip-").toFile()
+        val targetDir = File(tempRoot, "fonts").apply { mkdirs() }
+        try {
+            var remainingBytes = 256L * 1024 * 1024
+            ZipFile(zipFile).use { archive ->
+                for (entry in archive.entries()) {
+                    if (entry.isDirectory) continue
                     val entryName = entry.name.substringAfterLast('/').substringAfterLast('\\')
-                    if (entryName.isSupportedFontFile()) {
-                        val outFile = uniqueFile(targetDir, entryName)
-                        FileOutputStream(outFile).use { output ->
-                            zipInput.copyTo(output)
+                    if (!entryName.isSupportedFontFile()) continue
+                    val safeName = entryName.replace(Regex("[\\p{Cntrl}<>:\"|?*]"), "_")
+                    val outFile = uniqueFile(targetDir, safeName)
+                    archive.getInputStream(entry).use { input ->
+                        outFile.outputStream().use { output ->
+                            if (validateDownloadedFonts) {
+                                remainingBytes -= copyLimited(input, output, remainingBytes)
+                            } else {
+                                input.copyTo(output)
+                            }
+                        }
+                    }
+                    if (validateDownloadedFonts) {
+                        require(detectFontFileType(outFile) == outFile.extension.lowercase()) {
+                            "Invalid font file in ZIP: ${outFile.name}"
                         }
                     }
                 }
-                zipInput.closeEntry()
-                entry = zipInput.nextEntry
             }
+            val files = targetDir.listFiles()
+                ?.filter { it.isFile && it.name.isSupportedFontFile() }
+                .orEmpty()
+                .sortedBy { it.name.lowercase() }
+            require(files.isNotEmpty()) { "No .ttf or .otf files found in ZIP." }
+            return files
+        } catch (e: Exception) {
+            tempRoot.deleteRecursively()
+            throw e
         }
-
-        val files = targetDir.listFiles()
-            ?.filter { it.isFile && it.name.isSupportedFontFile() }
-            .orEmpty()
-            .sortedBy { it.name.lowercase() }
-
-        if (files.isEmpty()) {
-            throw IllegalStateException("No .ttf or .otf files found in ZIP.")
-        }
-        return files
     }
 
     private fun uniqueFile(dir: File, name: String): File {
@@ -287,13 +294,10 @@ object GoogleFontsUtil {
 
     private fun deleteRecursivelyCount(file: File): Int {
         var count = 0
-        if (file.isDirectory) {
-            file.listFiles()?.forEach { child ->
-                count += deleteRecursivelyCount(child)
+        Files.walk(file.toPath()).use { paths ->
+            paths.sorted(Comparator.reverseOrder()).forEach { path ->
+                if (Files.deleteIfExists(path)) count++
             }
-        }
-        if (file.delete()) {
-            count += 1
         }
         return count
     }

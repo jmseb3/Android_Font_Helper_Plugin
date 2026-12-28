@@ -1,5 +1,7 @@
 package com.wonddak.fonthelper.model
 
+import java.io.File
+
 /**
  * FontSaveData
  * @param[fileName] saveFileName if roboto then Roboto.kt
@@ -87,9 +89,9 @@ data class FontData(
             temp[index] = null
             return this.copy(normalFontPath = temp)
         }
-        if (path.isNotBlank() && hasDuplicateFileName(path, index, isItalic = false)) return this
+        if (hasDuplicateFilePath(path, index, isItalic = false)) return this
         val currentPath = normalFontPath.getOrNull(index)?.path
-        if (currentPath == path || currentPath.isSameFontFileName(path)) return this
+        if (currentPath == path) return this
         val temp = normalFontPath.toMutableList()
         temp[index] = FontType.Normal(path, index)
         return this.copy(normalFontPath = temp)
@@ -109,9 +111,9 @@ data class FontData(
             temp[index] = null
             return this.copy(italicFontPath = temp)
         }
-        if (path.isNotBlank() && hasDuplicateFileName(path, index, isItalic = true)) return this
+        if (hasDuplicateFilePath(path, index, isItalic = true)) return this
         val currentPath = italicFontPath.getOrNull(index)?.path
-        if (currentPath == path || currentPath.isSameFontFileName(path)) return this
+        if (currentPath == path) return this
         val temp = italicFontPath.toMutableList()
         temp[index] = FontType.Italic(path, index)
         return this.copy(italicFontPath = temp)
@@ -124,45 +126,35 @@ data class FontData(
         )
     }
 
-    fun enabledOk() :Boolean {
-        if (fileName.isEmpty()) {
-            return false
+    fun enabledOk(): Boolean = generationIssue() == null
+
+    fun generationIssue(): String? {
+        if (selectedModule == null) return "Select a module."
+        if (fileName.isBlank()) return "Enter a font class name."
+        if (!fileName.trim().matches(Regex("[A-Za-z][A-Za-z0-9 _-]*"))) {
+            return "Use a class name starting with a letter, followed by letters, digits, spaces, underscores or hyphens."
         }
 
-        if (selectedModule == null) {
-            return false
+        if (packageName.isNotEmpty() && !packageName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*"))) {
+            return "Enter a valid package name."
         }
 
-        if (totalFontPath.isEmpty()) {
-            return false
-        }
-        return true
+        if (totalFontPath.isEmpty()) return "Add at least one font file."
+        return null
     }
 
-    private fun String?.isSameFontFileName(otherPath: String): Boolean {
-        if (this.isNullOrBlank() || otherPath.isBlank()) return false
-        val currentName = this.fileNameOnly()
-        val newName = otherPath.fileNameOnly()
-        return currentName.isNotBlank() && currentName == newName
-    }
-
-    private fun String.fileNameOnly(): String {
-        return trim().substringAfterLast('/').substringAfterLast('\\').lowercase()
-    }
-
-    private fun hasDuplicateFileName(path: String, index: Int, isItalic: Boolean): Boolean {
-        val targetName = path.fileNameOnly()
-        if (targetName.isBlank()) return false
+    private fun hasDuplicateFilePath(path: String, index: Int, isItalic: Boolean): Boolean {
+        val targetFile = File(path).absoluteFile.normalize()
 
         val duplicatesInNormal = normalFontPath.anyIndexed { currentIndex, font ->
             val isCurrentSlot = !isItalic && currentIndex == index
-            !isCurrentSlot && font?.path.isSameFontFileName(path)
+            !isCurrentSlot && font != null && File(font.path).absoluteFile.normalize() == targetFile
         }
         if (duplicatesInNormal) return true
 
         return italicFontPath.anyIndexed { currentIndex, font ->
             val isCurrentSlot = isItalic && currentIndex == index
-            !isCurrentSlot && font?.path.isSameFontFileName(path)
+            !isCurrentSlot && font != null && File(font.path).absoluteFile.normalize() == targetFile
         }
     }
 

@@ -8,16 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -30,22 +27,19 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.wonddak.fonthelper.setting.FontMatchSettingsService
-import com.wonddak.fonthelper.setting.FontMatchSettingsState
+import java.io.File
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun DragDropFiles(
+internal fun DragDropFiles(
     modifier: Modifier,
-    updateNormalFontList: (Int, String) -> Unit,
-    updateItalicFontList: (Int, String) -> Unit,
+    onImport: (List<File>) -> Unit,
 ) {
     var isHover by remember {
         mutableStateOf(false)
     }
 
-    val service = FontMatchSettingsService.getInstance()
-    val settings: FontMatchSettingsState = service.state
+    val latestImport by rememberUpdatedState(onImport)
 
     val callback = remember {
         object : DragAndDropTarget {
@@ -58,19 +52,8 @@ fun DragDropFiles(
                 // Parse received data
                 val data = event.dragData()
                 if (data is DragData.FilesList) {
-                    val filePaths = data.readFiles()
-                    val seenFileNames = HashSet<String>()
-                    for (filePath in filePaths) {
-                        if (!filePath.isSupportedFontFile()) continue
-                        val newPath = filePath.normalizeDroppedPath()
-                        val fileName = newPath.fileNameOnly()
-                        if (!seenFileNames.add(fileName)) continue
-
-                        settings.checkType(fileName)?.let { (isItalic, weight) ->
-                            if (isItalic) updateItalicFontList(weight, newPath)
-                            else updateNormalFontList(weight, newPath)
-                        }
-                    }
+                    latestImport(collectDroppedFontFiles(data.readFiles()))
+                    return true
                 }
                 return false
             }
@@ -92,7 +75,7 @@ fun DragDropFiles(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 128.dp)
+            .heightIn(min = 64.dp)
             .drawBehind {
                 drawRoundRect(color = color, style = stroke)
             }
@@ -116,23 +99,10 @@ fun DragDropFiles(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = Icons.Filled.AddCircle,
-                contentDescription = null,
-                modifier = Modifier.size(30.dp)
-            )
             Text(
-                text = "Drag & drop Font Files",
+                text = "Drop TTF or OTF files here",
                 style = MaterialTheme.typography.body1
-            )
-            Text(
-                text = "Supports .ttf and .otf",
-                style = MaterialTheme.typography.caption
             )
         }
     }
-}
-
-private fun String.fileNameOnly(): String {
-    return trim().substringAfterLast('/').substringAfterLast('\\').lowercase()
 }

@@ -8,8 +8,23 @@ internal fun prepareZipImportResult(
     current: FontData,
     downloaded: List<File>,
     settings: FontMatchSettingsState,
+): ZipImportResult = prepareZipImportResult(current, downloaded, settings, "ZIP")
+
+internal fun prepareZipImportResult(
+    current: FontData,
+    downloaded: List<File>,
+    settings: FontMatchSettingsState,
+    sourceLabel: String,
+    defaultSingleFont: Boolean = false,
 ): ZipImportResult {
+    if (downloaded.isEmpty()) {
+        return ZipImportResult(current, "No supported font files found.", null)
+    }
     val analysis = analyzeImportedFonts(downloaded, settings)
+    if (defaultSingleFont && downloaded.size == 1 && analysis.matchedCount == 0) {
+        val updated = applyImportedFonts(current, mapOf(FontSlotKey(false, 3) to downloaded.single()))
+        return ZipImportResult(updated, "$sourceLabel imported as Regular (no matching keyword).", null)
+    }
     val autoAssignments = analysis.groups
         .filterValues { it.size == 1 }
         .mapValues { it.value.first() }
@@ -21,24 +36,25 @@ internal fun prepareZipImportResult(
         .sortedBy { it.key.displayText() }
         .map { (slot, files) -> ImportConflict(slot, files.sortedBy { it.name.lowercase() }) }
 
+    val unmatched = downloaded.size - analysis.matchedCount
     val message = when {
-        analysis.matchedCount == 0 -> "ZIP imported, but no variants matched current keywords."
-        conflicts.isEmpty() -> "ZIP imported. ${analysis.matchedCount} variants mapped."
-        else -> "ZIP imported. ${autoAssignments.size} auto-mapped, ${conflicts.size} conflicts need selection."
-    }
+        analysis.matchedCount == 0 -> "$sourceLabel imported, but no variants matched current keywords."
+        conflicts.isEmpty() -> "$sourceLabel imported. ${analysis.matchedCount} variants mapped."
+        else -> "$sourceLabel imported. ${autoAssignments.size} auto-mapped, ${conflicts.size} conflicts need selection."
+    } + if (unmatched > 0 && analysis.matchedCount > 0) " $unmatched unmatched files skipped." else ""
 
     val conflictState = if (conflicts.isEmpty()) {
         null
     } else {
         ImportConflictSelectionState(
-            sourceLabel = "ZIP",
+            sourceLabel = sourceLabel,
             currentFontData = updated,
             conflicts = conflicts,
         )
     }
 
     return ZipImportResult(
-        updatedFontData = updated,
+        updatedFontData = if (conflictState == null) updated else current,
         message = message,
         conflictSelectionState = conflictState,
     )
@@ -52,6 +68,7 @@ internal fun prepareGoogleFontSelectionResult(
     val slotCandidates = refs
         .mapNotNull { ref ->
             val shortName = ref.filename.substringAfterLast('/').substringAfterLast('\\')
+            if (!shortName.endsWith(".ttf", ignoreCase = true) && !shortName.endsWith(".otf", ignoreCase = true)) return@mapNotNull null
             val match = settings.checkType(shortName.lowercase()) ?: return@mapNotNull null
             FontSlotKey(isItalic = match.first, weight = match.second) to ref
         }

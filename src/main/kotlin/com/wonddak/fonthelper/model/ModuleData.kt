@@ -11,8 +11,6 @@ data class ModuleData(
     var path: String = "",
     var isCMP: Boolean = false,
 ) {
-    val importModuleName : String
-        get() = name.lowercase().replace("-","_")
     /**
      * make font save path
      */

@@ -1,6 +1,7 @@
 package com.wonddak.fonthelper.util
 
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.externalSystem.util.ExternalSystemApiUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
 import com.wonddak.fonthelper.model.ModuleData
@@ -26,8 +27,10 @@ object ModuleFinder {
         moduleManager.modules
             .sortedBy { it.name.lowercase(Locale.getDefault()) }
             .forEach { module ->
-                ModuleRootManager.getInstance(module).contentRoots.forEach { root ->
-                    val moduleDir = root.path.toCanonicalFileOrNull()
+                val roots = listOfNotNull(ExternalSystemApiUtil.getExternalProjectPath(module)) +
+                    ModuleRootManager.getInstance(module).contentRoots.map { it.path }
+                roots.forEach { root ->
+                    val moduleDir = root.toCanonicalFileOrNull()
                         ?: return@forEach
                     if (!moduleDir.isDirectory) {
                         return@forEach
@@ -49,7 +52,7 @@ object ModuleFinder {
             )
     }
 
-    private fun resolveModuleData(moduleName: String, moduleDir: File): ModuleData? {
+    internal fun resolveModuleData(moduleName: String, moduleDir: File): ModuleData? {
         val commonMainPath = File(moduleDir, "src/commonMain")
         val mainPath = File(moduleDir, "src/main")
 

@@ -19,7 +19,9 @@ data class FontMatchSettingsState(
     var semiBoldItalicKeywords: List<String> = listOf("-semibolditalic"),
     var boldItalicKeywords: List<String> = listOf("-bolditalic"),
     var extraBoldItalicKeywords: List<String> = listOf("-extrabolditalic"),
-    var blackItalicKeywords: List<String> = listOf("-blackitalic")
+    var blackItalicKeywords: List<String> = listOf("-blackitalic"),
+    var favoriteFonts: List<FavoriteFont> = emptyList(),
+    var customFontWebsites: List<FontWebsite> = emptyList(),
 ) {
     /**
      * @return Pair<isItalic, fontWeightIndex> or null if no match

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun LabelContent(
     title :String,
+    labelAction: (@Composable () -> Unit)? = null,
     otherContent : @Composable RowScope.() -> Unit
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -27,13 +28,12 @@ fun LabelContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 46.dp)
             ) {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    labelAction?.invoke()
+                }
+                if (labelAction == null) Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -54,7 +54,8 @@ fun LabelContent(
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.width(12.dp))
-                otherContent()
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = otherContent)
+                labelAction?.invoke()
             }
         }
     }

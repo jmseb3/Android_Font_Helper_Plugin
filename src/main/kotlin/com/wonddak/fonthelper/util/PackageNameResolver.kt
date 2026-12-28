@@ -12,10 +12,14 @@ object PackageNameResolver {
             val sourceRoot = File(module.path)
             if (!sourceRoot.isDirectory) return@withContext null
 
-            resolveFromManifest(sourceRoot)
-                ?: resolveFromGradleNamespace(sourceRoot)
+            (if (module.isCMP) null else resolveAndroidNamespace(module))
                 ?: resolveFromSourcePackages(sourceRoot)
         }
+    }
+
+    internal fun resolveAndroidNamespace(module: ModuleData): String? {
+        val sourceRoot = File(module.path)
+        return resolveFromGradleNamespace(sourceRoot) ?: resolveFromManifest(sourceRoot)
     }
 
     private fun resolveFromManifest(sourceRoot: File): String? {
@@ -84,7 +88,7 @@ object PackageNameResolver {
             lines.take(40).forEach { line ->
                 val trimmed = line.trim()
                 if (trimmed.startsWith("package ")) {
-                    return trimmed.removePrefix("package ").trim().ifBlank { null }
+                    return trimmed.removePrefix("package ").substringBefore(';').trim().ifBlank { null }
                 }
             }
         }

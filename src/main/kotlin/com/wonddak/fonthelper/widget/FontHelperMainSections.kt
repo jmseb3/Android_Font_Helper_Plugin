@@ -2,38 +2,40 @@ package com.wonddak.fonthelper.widget
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Button
 import androidx.compose.material.Checkbox
 import androidx.compose.material.Icon
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
+import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ScrollState
 import com.intellij.openapi.project.Project
 import com.wonddak.fonthelper.model.FontData
 import com.wonddak.fonthelper.model.ModuleData
-import com.wonddak.fonthelper.theme.icon.CloudDownload
-import com.wonddak.fonthelper.theme.icon.FolderZip
-import com.wonddak.fonthelper.theme.icon.FontHelperIcons
+import java.io.File
 
 @Composable
 internal fun SetupTabContent(
@@ -52,14 +54,6 @@ internal fun SetupTabContent(
             .verticalScroll(setupScroll),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        InputRow(
-            title = "Package Name",
-            text = fontData.packageName,
-            onValueChange = {
-                onPackageTouched()
-                onFontDataChange(fontData.copy(packageName = it))
-            },
-        )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
@@ -73,22 +67,27 @@ internal fun SetupTabContent(
                 ModuleSpinner(
                     moduleList = moduleList,
                     selectedModule = fontData.selectedModule,
+                    labelAction = {
+                        TextButton(onClick = onRefreshModules) { Text("Refresh") }
+                    },
                     updateModule = { module -> onFontDataChange(fontData.copy(selectedModule = module)) },
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    TextButton(onClick = onRefreshModules) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Text(" Refresh Modules")
-                    }
-                    TextButton(
-                        onClick = onAutoDetectPackage,
-                    ) {
-                        Text("Auto Detect Package")
-                    }
-                }
+                InputRow(
+                    title = "Font Class Name",
+                    text = fontData.fileName,
+                    onValueChange = { onFontDataChange(fontData.copy(fileName = it)) },
+                )
+                InputRow(
+                    title = "Package Name",
+                    text = fontData.packageName,
+                    onValueChange = {
+                        onPackageTouched()
+                        onFontDataChange(fontData.copy(packageName = it))
+                    },
+                    labelAction = {
+                        TextButton(onClick = onAutoDetectPackage) { Text("Auto Detect") }
+                    },
+                )
 
                 if (fontData.selectedModule?.isCMP == false) {
                     LabelContent("Use Kotlin Path") {
@@ -99,11 +98,9 @@ internal fun SetupTabContent(
                     }
                 }
                 LabelContent("Class Path Preview") {
-                    val basePath = project.basePath
-                    val previewPath = if (basePath.isNullOrBlank()) {
-                        fontData.previewClassPath()
-                    } else {
-                        fontData.previewClassPath().replace(basePath, ".")
+                    val classPath = fontData.previewClassPath()
+                    val previewPath = remember(project.basePath, classPath) {
+                        projectRelativePath(project.basePath, classPath)
                     }
                     Text(
                         text = previewPath,
@@ -127,12 +124,16 @@ internal fun FontsTabContent(
     project: Project,
     fontData: FontData,
     fontsScroll: ScrollState,
-    downloadingGoogleFont: Boolean,
-    googleImportMessage: String?,
+    busy: Boolean,
     onFontDataChange: (FontData) -> Unit,
     onClearCache: () -> Unit,
     onImportZip: () -> Unit,
+    onDropFonts: (List<File>) -> Unit,
     onOpenGoogleFonts: () -> Unit,
+    onOpenUrl: () -> Unit,
+    onSaveFavorite: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenWebsites: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -149,37 +150,20 @@ internal fun FontsTabContent(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(text = "Font Files", style = MaterialTheme.typography.subtitle1)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    FontImportActions(
-                        narrow = maxWidth < 820.dp,
-                        enabled = !downloadingGoogleFont,
-                        onClearCache = onClearCache,
-                        onImportZip = onImportZip,
-                        onOpenGoogleFonts = onOpenGoogleFonts,
-                    )
-                }
-                if (googleImportMessage != null) {
-                    Text(text = googleImportMessage, style = MaterialTheme.typography.caption)
-                }
+                FontImportActions(
+                    enabled = !busy,
+                    canSave = fontData.fileName.isNotBlank() && fontData.totalFontPath.isNotEmpty(),
+                    onImportZip = onImportZip,
+                    onOpenGoogleFonts = onOpenGoogleFonts,
+                    onOpenUrl = onOpenUrl,
+                    onOpenWebsites = onOpenWebsites,
+                    onOpenFavorites = onOpenFavorites,
+                    onSaveFavorite = onSaveFavorite,
+                    onClearCache = onClearCache,
+                )
                 DragDropFiles(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
-                    updateNormalFontList = { index, path ->
-                        onFontDataChange(
-                            fontData.updateNormalFont(
-                                index,
-                                path
-                            )
-                        )
-                    },
-                    updateItalicFontList = { index, path ->
-                        onFontDataChange(
-                            fontData.updateItalicFont(
-                                index,
-                                path
-                            )
-                        )
-                    },
+                    onImport = onDropFonts,
                 )
                 FontTable(
                     project = project,
@@ -209,69 +193,80 @@ internal fun FontsTabContent(
 
 @Composable
 private fun FontImportActions(
-    narrow: Boolean,
     enabled: Boolean,
-    onClearCache: () -> Unit,
+    canSave: Boolean,
     onImportZip: () -> Unit,
     onOpenGoogleFonts: () -> Unit,
+    onOpenUrl: () -> Unit,
+    onOpenWebsites: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onSaveFavorite: () -> Unit,
+    onClearCache: () -> Unit,
 ) {
-    if (narrow) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ActionButton(
-                " Clear Cache",
-                Icons.Default.Delete,
-                enabled,
-                Modifier.fillMaxWidth(),
-                onClearCache
-            )
-            ActionButton(
-                " Import ZIP",
-                FontHelperIcons.FolderZip,
-                enabled,
-                Modifier.fillMaxWidth(),
-                onImportZip
-            )
-            ActionButton(
-                " Google Fonts",
-                FontHelperIcons.CloudDownload,
-                enabled,
-                Modifier.fillMaxWidth(),
-                onOpenGoogleFonts
-            )
+    var addMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 250.dp
+        val addButton: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier) {
+                Button(onClick = { addMenu = true }, enabled = enabled) {
+                    Text("Add Fonts ▾")
+                }
+                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                    DropdownMenuItem(onClick = { addMenu = false; onImportZip() }) {
+                        Text("Import ZIP", color = MaterialTheme.colors.onSurface)
+                    }
+                    DropdownMenuItem(onClick = { addMenu = false; onOpenGoogleFonts() }) {
+                        Text("Google Fonts (Beta)", color = MaterialTheme.colors.onSurface)
+                    }
+                    DropdownMenuItem(onClick = { addMenu = false; onOpenUrl() }) {
+                        Text("Download from URL", color = MaterialTheme.colors.onSurface)
+                    }
+                    DropdownMenuItem(onClick = { addMenu = false; onOpenWebsites() }) {
+                        Text("Browse Font Websites", color = MaterialTheme.colors.onSurface)
+                    }
+                }
+            }
         }
-        return
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-    ) {
-        ActionButton(" Clear Cache", Icons.Default.Delete, enabled, Modifier, onClearCache)
-        ActionButton(" Import ZIP", Icons.Default.AddCircle, enabled, Modifier, onImportZip)
-        ActionButton(
-            " Google Fonts (Beta)",
-            Icons.Default.Search,
-            enabled,
-            Modifier,
-            onOpenGoogleFonts
-        )
+        val moreButton: @Composable () -> Unit = {
+            Box {
+                IconButton(onClick = { moreMenu = true }, enabled = enabled) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More font actions")
+                }
+                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    DropdownMenuItem(enabled = canSave, onClick = { moreMenu = false; onSaveFavorite() }) {
+                        Text("Save Favorite")
+                    }
+                    DropdownMenuItem(onClick = { moreMenu = false; onClearCache() }) { Text("Clear Download Cache") }
+                }
+            }
+        }
+        if (narrow) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                addButton(Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = onOpenFavorites, enabled = enabled, modifier = Modifier.weight(1f)) { Text("Favorites") }
+                    moreButton()
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                addButton(Modifier)
+                Button(onClick = onOpenFavorites, enabled = enabled) { Text("Favorites") }
+                moreButton()
+            }
+        }
     }
 }
 
-@Composable
-private fun ActionButton(
-    text: String,
-    icon: ImageVector,
-    enabled: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier) {
-        Icon(icon, contentDescription = null)
-        Text(text)
+internal fun projectRelativePath(projectBase: String?, path: String): String {
+    if (projectBase.isNullOrBlank() || !File(path).isAbsolute) return path
+    return try {
+        val root = File(projectBase).canonicalFile.toPath()
+        val target = File(path).canonicalFile.toPath()
+        if (target.startsWith(root)) "./" + root.relativize(target).joinToString("/") else path
+    } catch (_: java.io.IOException) {
+        path
     }
 }
 

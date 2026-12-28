@@ -19,10 +19,12 @@ import com.wonddak.fonthelper.model.ModuleData
 fun ModuleSpinner(
     moduleList: List<ModuleData>,
     selectedModule: ModuleData?,
+    labelAction: (@Composable () -> Unit)? = null,
     updateModule: (module: ModuleData) -> Unit,
 ) {
     LabelContent(
-        "Select Module"
+        title = "Module",
+        labelAction = labelAction,
     ) {
         var expandStatus by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(

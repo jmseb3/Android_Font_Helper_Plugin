@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.0.0]
+- **Font favorites.** Save font files and their weight and style assignments for reuse across projects in the same IDE. Favorites remain available after clearing the download cache.
+- **More font sources.** Open Google Fonts, Noonnu, and Font Squirrel, save your own website links, or import TTF, OTF, and ZIP files directly from an HTTP(S) URL.
+- **A tool window that adapts to its width.** The Add Fonts menu keeps import options together. Narrow panes use Normal and Italic tabs, while wider panes show both styles side by side. Font fields show file names with full paths available on hover.
+- **Clearer generation feedback.** See the output path, missing inputs, and the result of each operation. Font files are written in the background to keep the IDE responsive.
+- **More reliable imports and output.** Improved multi-file drops and weight matching, enabled same-named files from different folders, and added a warning before writing conflicting font resources. Generation respects Android namespaces and Compose Multiplatform resource settings.
+- **IDE compatibility.** Targets JVM 21 and removes deprecated and experimental ToolWindowFactory references flagged by Plugin Verifier.
+
 ## [2.2.0]
 - Improved: Generated Kotlin identifiers now preserve readable camel case from the entered class name.
 - Improved: Generated font resource names now use `snake_case` for clearer Android and Compose resource references.

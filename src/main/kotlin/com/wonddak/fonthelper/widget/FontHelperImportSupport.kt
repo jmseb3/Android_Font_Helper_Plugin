@@ -114,7 +114,7 @@ internal fun GoogleFileSelectionDialog(
                                             },
                                         )
                                         Text(
-                                            text = ref.filename.substringAfterLast('/').substringAfterLast('\\'),
+                                            text = ref.filename,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -217,7 +217,7 @@ internal fun ImportConflictDialog(
                                                 if (currentIndex < conflictSlots.lastIndex) currentIndex += 1
                                             },
                                         )
-                                        Text(text = candidate.name, modifier = Modifier.weight(1f))
+                                        Text(text = candidate.path, modifier = Modifier.weight(1f))
                                     }
                                 }
                             }

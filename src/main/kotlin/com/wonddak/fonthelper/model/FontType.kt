@@ -29,7 +29,7 @@ sealed class FontType(
         }
         if (useExtension) {
             st.append(".")
-            st.append(path.split(".").last())
+            st.append(path.substringAfterLast('.').lowercase())
         }
         return st.toString()
     }

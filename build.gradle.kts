@@ -19,6 +19,8 @@ kotlin {
     jvmToolchain(21)
 
     compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+        jvmDefault = org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
         freeCompilerArgs.addAll(
             listOf(
                 "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi"
@@ -43,6 +45,12 @@ configurations.configureEach {
     exclude(group = "org.slf4j", module = "slf4j-api")
 }
 
+configurations.testRuntimeClasspath {
+    // Platform tests need the IDE's patched coroutine runtime.
+    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-core")
+    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-core-jvm")
+}
+
 dependencies {
     implementation(compose.material)
     implementation(libs.compose.material.icons.core.desktop)
@@ -50,6 +58,7 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
+    testImplementation("junit:junit:4.13.2")
 
     intellijPlatform {
         create(providers.gradleProperty("platformType"), providers.gradleProperty("platformVersion"))
@@ -67,6 +76,7 @@ dependencies {
         testFramework(TestFrameworkType.Platform)
 
         zipSigner()
+        pluginVerifier()
     }
 }
 
@@ -128,6 +138,7 @@ intellijPlatform {
     pluginVerification {
         ides {
             create(providers.gradleProperty("platformType"), providers.gradleProperty("platformVersion"))
+            providers.gradleProperty("additionalVerifierIdePath").orNull?.let { local(file(it)) }
         }
     }
 }
@@ -155,6 +166,3 @@ tasks {
         exclude { "coroutines" in it.name }
     }
 }
-
-// do not run Plugin Verifier in the template itself
-tasks.getByName("verifyPlugin").enabled = false

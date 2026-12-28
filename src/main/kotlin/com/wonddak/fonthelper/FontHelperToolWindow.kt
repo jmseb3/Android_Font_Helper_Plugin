@@ -25,40 +25,28 @@ import com.wonddak.fonthelper.widget.FontHelperMain
 class FontHelperToolWindow : ToolWindowFactory,
     DumbAware {
 
-    private var moduleList: List<ModuleData> by mutableStateOf(emptyList())
-    private var syncListenerRegistered = false
-
-    private fun loadModule(
-        project : Project
-    ) {
-        moduleList = ModuleFinder.findModule(project)
-    }
-
-    private fun registerSyncListener(project: Project) {
-        if (syncListenerRegistered) return
-        syncListenerRegistered = true
+    override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
+        var moduleList: List<ModuleData> by mutableStateOf(ModuleFinder.findModule(project))
+        fun loadModule() {
+            if (!project.isDisposed) moduleList = ModuleFinder.findModule(project)
+        }
         project.messageBus.connect(project).subscribe(
             ProjectDataImportListener.TOPIC,
             object : ProjectDataImportListener {
                 override fun onImportFinished(projectPath: String?) {
                     ApplicationManager.getApplication().invokeLater {
-                        loadModule(project)
+                        loadModule()
                     }
                 }
             }
         )
-    }
-
-    override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        loadModule(project)
-        registerSyncListener(project)
         toolWindow.apply {
             addComposePanel {
                 Compose17IJSizeBugWorkaround {
                     FontHelperMain(
                         project,
                         moduleList,
-                        onRefreshModules = { loadModule(project) }
+                        onRefreshModules = { loadModule() }
                     )
                 }
             }

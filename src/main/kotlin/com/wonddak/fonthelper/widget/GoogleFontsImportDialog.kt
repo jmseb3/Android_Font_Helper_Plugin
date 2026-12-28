@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.Button
 import androidx.compose.material.Checkbox
+import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.OutlinedTextField
@@ -36,6 +37,7 @@ import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import com.wonddak.fonthelper.util.GoogleFontFamily
 import com.wonddak.fonthelper.util.GoogleFontsUtil
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 @Composable
@@ -50,12 +52,15 @@ fun GoogleFontsImportDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var selectedFamily by remember { mutableStateOf<String?>(null) }
+    var loadAttempt by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(loadAttempt) {
         loading = true
         errorMessage = null
         try {
             families = GoogleFontsUtil.fetchFamilies()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             errorMessage = e.message ?: "Failed to load Google Fonts."
         } finally {
@@ -94,7 +99,10 @@ fun GoogleFontsImportDialog(
                 )
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = {
+                        query = it
+                        selectedFamily = null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text("Search family") }
@@ -122,13 +130,17 @@ fun GoogleFontsImportDialog(
 
                 when {
                     loading -> {
-                        Text("Loading Google Fonts list...")
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator()
+                            Text("Loading Google Fonts list...")
+                        }
                     }
                     errorMessage != null -> {
                         Text(
                             text = errorMessage.orEmpty(),
                             color = MaterialTheme.colors.error
                         )
+                        TextButton(onClick = { loadAttempt += 1 }) { Text("Retry") }
                     }
                     else -> {
                         if (filtered.isEmpty()) {

@@ -5,6 +5,7 @@ import androidx.compose.material.darkColors
 import androidx.compose.material.lightColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.wonddak.fonthelper.theme.intellj.SwingColor
 
 private val DarkGreenColorPalette = darkColors(
@@ -17,7 +18,7 @@ private val DarkGreenColorPalette = darkColors(
 )
 
 private val LightGreenColorPalette = lightColors(
-    primary = green500,
+    primary = Color(0xff26652a),
     primaryVariant = green700,
     secondary = teal200,
     onPrimary = Color.White,
@@ -26,11 +27,10 @@ private val LightGreenColorPalette = lightColors(
 
 @Composable
 internal fun WidgetTheme(
-    darkTheme: Boolean = false,
     content: @Composable() () -> Unit,
 ) {
-    val colors = if (darkTheme) DarkGreenColorPalette else LightGreenColorPalette
     val swingColor = SwingColor()
+    val colors = if (swingColor.background.luminance() < 0.5f) DarkGreenColorPalette else LightGreenColorPalette
 
     MaterialTheme(
         colors = colors.copy(

@@ -1,14 +1,10 @@
 package com.wonddak.fonthelper.util
 
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
-import com.intellij.openapi.vfs.VirtualFileManager
-import com.intellij.psi.impl.file.PsiDirectoryFactory
 import com.wonddak.fonthelper.model.FontData
 import com.wonddak.fonthelper.model.FontType
 import java.io.File
@@ -51,7 +47,7 @@ object FontUtil {
         return indexToWeight[index] ?: ""
     }
 
-    private fun copyFontFile(srcPath: String, savePath: String, name: String) {
+    internal fun copyFontFile(srcPath: String, savePath: String, name: String) {
         // Source file
         val sourceFile = File(srcPath)
 
@@ -66,10 +62,8 @@ object FontUtil {
         // Destination file
         val destinationFile = File(destinationDir, name)
 
-        // Check File Exist
-        if (destinationFile.exists()) {
-            destinationFile.delete()
-        }
+        // A font can already be located at its generated resource path.
+        if (sourceFile.canonicalFile == destinationFile.canonicalFile) return
 
         // Copy the file
         FileUtil.copy(sourceFile, destinationFile)
@@ -80,88 +74,72 @@ object FontUtil {
     fun makeFontFamilyFile(
         project: Project,
         fontData: FontData
-    ) {
-        var generatedFilePath: String? = null
-        // Build the class content once before mutating VFS state so write steps stay focused on I/O.
+    ): String {
+        val issue = fontData.generationIssue()
+        require(issue == null) { issue.orEmpty() }
         val classContent = buildFontFamilyContent(fontData)
-        ApplicationManager.getApplication().runWriteAction {
-            if (fontData.selectedModule == null) {
-                return@runWriteAction
+        val fontDirectory = File(fontData.saveFontPath)
+        val resourceExtensions = setOf("ttf", "otf", "ttc", "xml")
+        val existingResources = fontDirectory.listFiles { file ->
+            file.isFile && file.extension.lowercase() in resourceExtensions
+        }.orEmpty()
+        val resourceBaseName = fontData.fileName.toSnakeCase()
+        val resources = fontData.totalFontPath.map { font ->
+            val source = File(font.path)
+            require(source.isFile) { "Font file not found: ${font.path}" }
+            val destination = File(fontDirectory, font.makeFontFileName(resourceBaseName))
+            val conflict = existingResources.firstOrNull {
+                it.nameWithoutExtension == destination.nameWithoutExtension && it.name != destination.name
             }
-
-            val classFileName = fontData.savingClassFileName
-            if (classFileName.isBlank()) {
-                return@runWriteAction
+            if (conflict != null) {
+                error("Font resource already exists with a different extension: ${conflict.path}. " +
+                    "Rename or remove it, or choose a different font class name.")
             }
-
-            val directory = VfsUtil.createDirectoryIfMissing(fontData.getSaveClassPath())
-                ?: return@runWriteAction
-
-            WriteAction.run<Throwable> {
-                copyFontResources(fontData)
-                val psiFile = writeGeneratedClassFile(
-                    project = project,
-                    directory = directory,
-                    classFileName = classFileName,
-                    content = classContent,
-                )
-                generatedFilePath = psiFile.virtualFile.path
-                refreshFontDirectory(fontData)
-            }
-
-            // Refresh project view/index after generated sources and copied fonts are added.
-            reloadProject(project, fontData)
+            source to destination.name
         }
+        val directory = File(fontData.getSaveClassPath())
+        check(directory.isDirectory || directory.mkdirs()) { "Cannot create output directory: $directory" }
+        val generatedFile = File(directory, fontData.savingClassFileName)
+        resources.forEach { (source, outputName) -> copyFontFile(source.path, fontDirectory.path, outputName) }
+        generatedFile.writeText(classContent)
 
-        generatedFilePath?.let { path ->
+        val fileSystem = LocalFileSystem.getInstance()
+        fileSystem.refreshIoFiles(listOf(generatedFile, File(fontData.saveFontPath)), true, true) {
             ApplicationManager.getApplication().invokeLater {
-                val target = LocalFileSystem.getInstance().findFileByPath(path) ?: return@invokeLater
+                if (project.isDisposed) return@invokeLater
+                val target = fileSystem.findFileByIoFile(generatedFile) ?: return@invokeLater
                 OpenFileDescriptor(project, target).navigate(true)
             }
         }
+        return generatedFile.path
     }
 
-    private fun reloadProject(project: Project, fontData: FontData) {
-        val projectBase = project.basePath
-        if (!projectBase.isNullOrBlank()) {
-            LocalFileSystem.getInstance().findFileByPath(projectBase)?.let {
-                VfsUtil.markDirtyAndRefresh(true, true, true, it)
-            }
-        }
-
-        val moduleClassPath = fontData.selectedModule?.path.orEmpty()
-        if (moduleClassPath.isNotBlank()) {
-            LocalFileSystem.getInstance().findFileByPath(moduleClassPath)?.let {
-                VfsUtil.markDirtyAndRefresh(true, true, true, it)
-            }
-        }
-
-        VirtualFileManager.getInstance().asyncRefresh(null)
-    }
-
-    private fun buildFontFamilyContent(fontData: FontData): String {
+    internal fun buildFontFamilyContent(fontData: FontData): String {
         val st = StringBuilder()
         if (fontData.packageName.isNotEmpty()) {
             st.append("package ")
-            st.append(fontData.packageName)
+            st.append(fontData.packageName.asKotlinPackage())
             st.append("\n")
         }
         val resourceBaseName = fontData.fileName.toSnakeCase()
-        val valueName = fontData.fileName.toLowerCamelCase()
+        val valueName = fontData.fileName.toLowerCamelCase().asKotlinIdentifier()
         val functionName = fontData.fileName.toUpperCamelCase()
         st.appendLine()
         fontData.selectedModule?.let { module ->
             val isCMPProject = module.isCMP
             if (isCMPProject) {
+                val resourceClass = resolveComposeResourceClass(module)
                 st.appendLine("import androidx.compose.runtime.Composable")
                 st.appendLine("import androidx.compose.ui.text.font.FontFamily")
                 st.appendLine("import androidx.compose.ui.text.font.FontStyle")
                 st.appendLine("import androidx.compose.ui.text.font.FontWeight")
 
-                st.appendLine("import ${module.importModuleName}.generated.resources.Res")
+                val resourcePackage = resourceClass.packageName.asKotlinPackage()
+                st.appendLine("import $resourcePackage.${resourceClass.className.asKotlinIdentifier()}" +
+                    if (resourceClass.className == "Res") "" else " as Res")
                 fontData.totalFontPath.forEach { font ->
                     val fontName = font.makeFontFileName(resourceBaseName, false)
-                    st.appendLine("import ${module.importModuleName}.generated.resources.${fontName}")
+                    st.appendLine("import $resourcePackage.$fontName")
                 }
                 st.appendLine("import org.jetbrains.compose.resources.Font")
                 st.appendLine()
@@ -173,6 +151,10 @@ object FontUtil {
                 st.appendLine("import androidx.compose.ui.text.font.FontFamily")
                 st.appendLine("import androidx.compose.ui.text.font.FontStyle")
                 st.appendLine("import androidx.compose.ui.text.font.FontWeight")
+                val namespace = PackageNameResolver.resolveAndroidNamespace(module)
+                if (namespace != null && namespace != fontData.packageName) {
+                    st.appendLine("import ${namespace.asKotlinPackage()}.R")
+                }
                 st.appendLine()
                 st.appendLine("val $valueName = FontFamily(")
             }
@@ -191,34 +173,6 @@ object FontUtil {
         }
 
         return st.toString().trimIndent()
-    }
-
-    private fun copyFontResources(fontData: FontData) {
-        val lowerName = fontData.fileName.toSnakeCase()
-        fontData.totalFontPath.forEach { font ->
-            copyFontFile(font.path, fontData.saveFontPath, font.makeFontFileName(lowerName))
-        }
-    }
-
-    private fun writeGeneratedClassFile(
-        project: Project,
-        directory: com.intellij.openapi.vfs.VirtualFile,
-        classFileName: String,
-        content: String,
-    ) = PsiDirectoryFactory.getInstance(project).createDirectory(directory).run {
-        // Replace the generated file atomically from the plugin's point of view to keep output deterministic.
-        var psiFile = findFile(classFileName)
-        psiFile?.delete()
-        psiFile = createFile(classFileName)
-        psiFile.virtualFile.setBinaryContent(content.toByteArray())
-        VfsUtil.markDirtyAndRefresh(true, true, true, psiFile.virtualFile)
-        psiFile
-    }
-
-    private fun refreshFontDirectory(fontData: FontData) {
-        LocalFileSystem.getInstance().findFileByPath(fontData.saveFontPath)?.let {
-            VfsUtil.markDirtyAndRefresh(true, true, true, it)
-        }
     }
 
     private fun makeFontString(isCMPProject: Boolean, name: String, fontType: FontType): String {
@@ -274,6 +228,16 @@ object FontUtil {
         val upperCamel = toUpperCamelCase()
         return upperCamel.replaceFirstChar { it.lowercase() }
     }
+
+    private fun String.asKotlinPackage(): String = split('.').joinToString(".") { it.asKotlinIdentifier() }
+
+    private fun String.asKotlinIdentifier(): String = if (this in kotlinKeywords) "`$this`" else this
+
+    private val kotlinKeywords = setOf(
+        "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if",
+        "in", "interface", "is", "null", "object", "package", "return", "super", "this",
+        "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while",
+    )
 
     private fun String.toSnakeCase(): String {
         return trim()

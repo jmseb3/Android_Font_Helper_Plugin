@@ -16,15 +16,18 @@ fun InputRow(
     title: String,
     text: String,
     onValueChange: (text: String) -> Unit,
+    labelAction: (@Composable () -> Unit)? = null,
     otherContent: @Composable RowScope.() -> Unit = {}
 ) {
     LabelContent(
-        title = title
+        title = title,
+        labelAction = labelAction,
     ) {
         TextField(
             value = text,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
             placeholder = {
                 Text(title)
             },
@@ -35,7 +38,7 @@ fun InputRow(
                                 onValueChange("")
                             }
                         ) {
-                            Icon(Icons.Default.Clear, null)
+                            Icon(Icons.Default.Clear, "Clear $title")
                         }
                     }
                 } else {

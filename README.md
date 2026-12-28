@@ -29,12 +29,15 @@ Search **Font Helper** in JetBrains Marketplace, or install from:
 
 ## Open Tool Window
 
-![main-setup](./screenshot/01_1_tool_main_setup.png)
+Open **FontHelper (FF)** from the IDE tool window bar. Use **Setup** to choose a module and preview the Kotlin output path. Switch to **Fonts** to import and assign font files.
 
-Open the **FontHelper (FF)** tool window from the IDE right side.
-The main screen is split into **Setup** and **Fonts** tabs. In 3.0.0, narrow tool windows show Normal and Italic as separate tabs. Wider windows show both styles side by side. The screenshots below show the earlier layout.
+![FontHelper 3.0.0 Setup showing the selected module, class name, package, and output path](./screenshot/01_1_tool_main_setup.png)
 
-![main-fonts](./screenshot/01_2_tool_main_fonts.png)
+Wide tool windows show Normal and Italic side by side. Narrow tool windows show each style in a separate tab. **Generate** stays in the bottom action bar.
+
+![FontHelper 3.0.0 Fonts in a wide tool window with Normal and Italic columns](./screenshot/01_2_tool_main_fonts.png)
+
+![FontHelper 3.0.0 Fonts in a narrow tool window with Normal and Italic tabs](./screenshot/01_3_tool_main_fonts_narrow.png)
 
 ## Quick Start
 
@@ -52,6 +55,8 @@ The main screen is split into **Setup** and **Fonts** tabs. In 3.0.0, narrow too
 - Use the folder button in each field.
 - Select **Add Fonts** to import a ZIP, use Google Fonts (**Beta**), download a direct URL, or browse font websites.
 - Font fields show file names; hover to see the entire source path. Narrow tool windows show Normal and Italic tabs with registered file counts.
+
+![Add Fonts menu with ZIP, Google Fonts, direct download, and website options](./screenshot/04_add_fonts_menu.png)
 
 ### Keyword-Based Matching
 
@@ -74,21 +79,11 @@ Customize matching rules in:
 | ExtraBold | `-extrabold` | `-extrabolditalic` |
 | Black | `-black` | `-blackitalic` |
 
-If multiple files match the same slot, Font Helper opens a conflict dialog with **Prev/Next** slot navigation so you can choose one file per slot.
-![google-duplicate](./screenshot/02_2_from_google_fonts_duplicate_dialog.png)
-
+If multiple files match the same slot, use **Prev** and **Next** in the conflict dialog to choose one file per slot.
 
 ## Google Fonts
 
-Google import uses `download/list?family=...` metadata first, then downloads only selected files.
-
-![google-dialog](./screenshot/02_1_from_google_fonts_dialog.png)
-![google-result](./screenshot/02_3_from_google_fonts_result.png)
-
-- Marked as **experimental** in UI.
-- Manifest list is cached temporarily to reduce repeated requests.
-- Downloaded files are cached and reusable.
-- **Clear Download Cache** removes downloaded cache files and cached manifests.
+Select **Add Fonts > Google Fonts (Beta)** and choose a family. Font Helper loads the available variants, then downloads the selected files. Metadata is cached temporarily and downloaded font files are reused until you select **Clear Download Cache**.
 
 ## Favorite Fonts
 
@@ -100,7 +95,13 @@ Open **Favorites** in any project and select **Apply** to restore the saved clas
 
 Select **Add Fonts > Browse Font Websites** in the Fonts tab to open Google Fonts, Noonnu, or Font Squirrel in your browser. Use **Add Website** to save a custom website name and HTTP or HTTPS URL. Custom links are shared across projects and can be edited or deleted from the dialog.
 
-Select **Add Fonts > Download from URL**, paste a direct HTTP(S) link to a TTF, OTF, or ZIP file, and select **Download**. The same input is available in the websites dialog. Custom links also have an **Import** action. The download is checked for a supported file signature, then existing filename matching and conflict resolution are used. A single font without a matching filename keyword is mapped to Regular. Direct downloads are limited to 100 MB, and extracted font data from downloaded ZIP archives is limited to 256 MB.
+### Download from a URL
+
+Select **Add Fonts > Download from URL**, paste a direct HTTP(S) link to a TTF, OTF, or ZIP file, and select **Download**. The same download field is available in the websites dialog.
+
+![Download Font from URL dialog with a field for a direct TTF, OTF, or ZIP link](./screenshot/04_download_from_url.png)
+
+Font Helper checks the file signature and uses the same filename matching and conflict resolution as ZIP import. A single font without a matching filename keyword is mapped to Regular. Direct downloads are limited to 100 MB, and extracted font data from downloaded ZIP archives is limited to 256 MB.
 
 ## Shared Font Storage
 
